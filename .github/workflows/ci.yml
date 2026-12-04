@@ -1,0 +1,16 @@
+name: CI
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r app/requirements.txt -r remediator/requirements.txt pytest flake8
+      - run: flake8 --max-line-length 120 app remediator
+      - run: cd remediator && python -m pytest -q
+      - uses: azure/setup-helm@v4
+      - run: helm lint helm/jidoka && helm template jidoka helm/jidoka -n jidoka > /dev/null
+      - run: docker build -t jidoka-app app && docker build -t jidoka-remediator remediator
