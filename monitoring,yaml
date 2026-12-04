@@ -1,0 +1,36 @@
+# kube-prometheus-stack values, tuned for fast detection on k3s
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 10s
+    evaluationInterval: 10s
+    serviceMonitorSelectorNilUsesHelmValues: false   # pick up our ServiceMonitors
+    ruleSelectorNilUsesHelmValues: false             # pick up our PrometheusRules
+
+alertmanager:
+  config:
+    route:
+      receiver: "null"
+      group_by: [alertname, pod, node]
+      group_wait: 5s
+      group_interval: 15s
+      repeat_interval: 2m
+      routes:
+        - receiver: remediator
+          matchers: ['remediation=~".+"']
+    receivers:
+      - name: "null"
+      - name: remediator
+        webhook_configs:
+          - url: http://remediator.jidoka.svc:8080/alerts
+            send_resolved: false
+
+grafana:
+  service: {type: NodePort, nodePort: 30300}
+  sidecar:
+    dashboards: {enabled: true, label: grafana_dashboard, searchNamespace: ALL}
+
+# k3s bundles these into one binary, so they can't be scraped separately
+kubeEtcd: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
