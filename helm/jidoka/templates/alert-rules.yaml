@@ -1,0 +1,47 @@
+{{- $ns := .Release.Namespace }}
+{{- $pods := "jidoka-app-[a-z0-9]+-[a-z0-9]{5}" }}
+# Each alert carries a `remediation` label telling the remediator which fix to apply.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jidoka-rules
+spec:
+  groups:
+    - name: jidoka
+      interval: 10s
+      rules:
+        - alert: JidokaPodCrashLooping
+          expr: kube_pod_container_status_waiting_reason{namespace="{{ $ns }}", pod=~"{{ $pods }}", reason="CrashLoopBackOff"} == 1
+          labels: {remediation: delete_pod}
+
+        - alert: JidokaPodNotReady
+          expr: |
+            kube_pod_status_ready{namespace="{{ $ns }}", pod=~"{{ $pods }}", condition="false"} == 1
+            unless on (pod) kube_pod_status_phase{phase="Pending"} == 1
+            unless on (pod) kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"} == 1
+          for: 20s
+          labels: {remediation: delete_pod}
+
+        - alert: JidokaOOMKilled
+          expr: |
+            kube_pod_container_status_last_terminated_reason{namespace="{{ $ns }}", pod=~"{{ $pods }}", reason="OOMKilled"} == 1
+            and on (pod) increase(kube_pod_container_status_restarts_total[2m]) > 0
+          labels: {remediation: increase_memory, deployment: jidoka-app}
+
+        - alert: JidokaHighErrorRate
+          expr: |
+            sum(rate(http_requests_total{namespace="{{ $ns }}", status=~"5.."}[1m]))
+              / sum(rate(http_requests_total{namespace="{{ $ns }}"}[1m])) > 0.05
+          for: 20s
+          labels: {remediation: rollout_restart, deployment: jidoka-app, namespace: {{ $ns }}}
+
+        # Node problems are never auto-fixed: escalate to a human
+        - alert: JidokaNodeCordoned
+          expr: kube_node_spec_unschedulable == 1
+          for: 30s
+          labels: {remediation: escalate}
+
+        - alert: JidokaPodPending
+          expr: kube_pod_status_phase{namespace="{{ $ns }}", pod=~"{{ $pods }}", phase="Pending"} == 1
+          for: 1m
+          labels: {remediation: escalate}
