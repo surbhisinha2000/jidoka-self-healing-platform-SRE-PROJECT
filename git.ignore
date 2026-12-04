@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.retry
+chaos/results.md
+test-results.xml
