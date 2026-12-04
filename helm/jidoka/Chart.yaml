@@ -1,0 +1,6 @@
+apiVersion: v2
+name: jidoka
+description: Self-healing demo app, Jidoka remediator, alert rules and Grafana dashboard
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
