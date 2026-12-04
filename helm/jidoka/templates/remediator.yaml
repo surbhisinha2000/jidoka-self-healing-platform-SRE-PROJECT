@@ -1,0 +1,53 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: remediator
+---
+# Least privilege: only what the three fix actions need
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: jidoka-remediator
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, delete]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: jidoka-remediator
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: jidoka-remediator}
+subjects:
+  - {kind: ServiceAccount, name: remediator, namespace: {{ .Release.Namespace }}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: remediator
+spec:
+  replicas: 1                 # guard state is in memory
+  selector:
+    matchLabels: {app: remediator}
+  template:
+    metadata:
+      labels: {app: remediator}
+    spec:
+      serviceAccountName: remediator
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: remediator
+          image: "{{ .Values.registry }}/jidoka-remediator:{{ .Values.tag }}"
+          env:
+            - {name: ALLOWED_NAMESPACES, value: {{ .Release.Namespace }}}
+            - {name: COOLDOWN_SECONDS, value: {{ .Values.remediator.cooldownSeconds | quote }}}
+            - {name: MAX_ATTEMPTS, value: {{ .Values.remediator.maxAttempts | quote }}}
+            - {name: MEMORY_CAP_MI, value: {{ .Values.remediator.memoryCapMi | quote }}}
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          resources:
+            limits: {cpu:
